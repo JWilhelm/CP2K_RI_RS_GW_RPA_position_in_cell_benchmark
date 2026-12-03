@@ -1,4 +1,4 @@
-"""H2 placement test of the Gamma shell average without the folded-grid phase: G0W0 gap, HF gap and Sigma_x(HOMO) per run (run from h2_placements/)."""
+"""H2 placement test of the average around Gamma without the folded-grid phase: G0W0 gap, HF gap and Sigma_x(HOMO) per run (run from h2_placements/)."""
 import glob
 import re
 

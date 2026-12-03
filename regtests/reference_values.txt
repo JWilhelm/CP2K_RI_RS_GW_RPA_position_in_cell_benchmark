@@ -2,12 +2,12 @@
 # M011 = total energy of the FORCE_EVAL (Ha), matcher M011 of tests/matchers.toml.
 # Full regtest run with the new references, 2 MPI x 2 OpenMP, 6743 of the CI's 6979 tests: 6742 of 6743 correct;
 # QS/regtest-rtbse-gxac/h2_pade_ft aborts in the same way with the current CP2K master.
-regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_RIRS_HOMO           -9.883 -> -10.223 eV   (shell average; atom phase alone -9.884)
-regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_RIRS_LUMO           24.121 -> 24.107 eV    (shell average)
-regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_G0W0_indirect_gap   34.003 -> 34.330 eV    (shell average)
-regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_G0W0_direct_gap     34.003 -> 34.330 eV    (shell average)
-regtest-gw-realspace-kp/12_RIRS_G0W0_PBE_2D_AUTO_RI_H2_odd_k    E_G0W0_indirect_gap   23.391 -> 23.328 eV    (shell average)
-regtest-gw-realspace-kp/12_RIRS_G0W0_PBE_2D_AUTO_RI_H2_odd_k    E_G0W0_direct_gap     24.993 -> 24.923 eV    (shell average)
+regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_RIRS_HOMO           -9.883 -> -10.223 eV   (average around Γ; atom phase alone -9.884)
+regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_RIRS_LUMO           24.121 -> 24.107 eV    (average around Γ)
+regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_G0W0_indirect_gap   34.003 -> 34.330 eV    (average around Γ)
+regtest-gw-realspace-kp/11_RIRS_G0W0_PBE_periodic_H2_odd_k      E_G0W0_direct_gap     34.003 -> 34.330 eV    (average around Γ)
+regtest-gw-realspace-kp/12_RIRS_G0W0_PBE_2D_AUTO_RI_H2_odd_k    E_G0W0_indirect_gap   23.391 -> 23.328 eV    (average around Γ)
+regtest-gw-realspace-kp/12_RIRS_G0W0_PBE_2D_AUTO_RI_H2_odd_k    E_G0W0_direct_gap     24.993 -> 24.923 eV    (average around Γ)
 regtest-gw-realspace-kp/17_RIRS_G0W0_PBE_periodic_H2_all_electron E_RIRS_HOMO         -15.305 -> -15.389 eV  (atom phase)
 regtest-gw-realspace-kp/17_RIRS_G0W0_PBE_periodic_H2_all_electron E_G0W0_indirect_gap 19.900 -> 20.007 eV    (atom phase)
 regtest-rpa-realspace-kp/01  E_RIRS_RPA_correlation  -0.0472808981 -> -0.0472953577 Ha  (atom phase)
