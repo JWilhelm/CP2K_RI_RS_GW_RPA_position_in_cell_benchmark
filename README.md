@@ -35,7 +35,7 @@ Crystals of the periodic RI-RS G0W0 benchmark, inputs unchanged (bulk 12x12x12, 
 - Atom phase alone (`crystal_gaps_master_vs_atom_phase.txt`): 34 cases (odd and even meshes), G0W0, G0W0+SOC and HF gaps change by at most 1 meV.
 
 ## regtests/
-`reference_values.txt`: the 13 reference values in 6 tests that change, old → new, and which fix changes them. Average around Γ: regtest-gw-realspace-kp 11 (HOMO −9.883 → −10.223 eV, LUMO 24.121 → 24.107 eV, G0W0 gaps 34.003 → 34.330 eV) and 12 (G0W0 indirect gap 23.391 → 23.328 eV, direct gap 24.993 → 24.923 eV). Atom phase: regtest-gw-realspace-kp 17 (HOMO −15.305 → −15.389 eV, G0W0 indirect gap 19.900 → 20.007 eV) and regtest-rpa-realspace-kp 01–03 (RPA correlation energy by −0.39, −0.38 and +2.97 meV, and the reference value M011 of tests 01 and 02). Full regtest run with the new references (2 MPI × 2 OpenMP, 6743 of the CI's 6979 tests): 6742 of 6743 correct; `QS/regtest-rtbse-gxac/h2_pade_ft` aborts in the same way with the current CP2K master.
+`reference_values.txt`: the 13 reference values in 6 tests that change, old → new, and which fix changes them. Average around Γ: regtest-gw-realspace-kp 11 (HOMO −9.883 → −10.223 eV, LUMO 24.121 → 24.107 eV, G0W0 gaps 34.003 → 34.330 eV) and 12 (G0W0 indirect gap 23.391 → 23.328 eV, direct gap 24.993 → 24.923 eV). Atom phase: regtest-gw-realspace-kp 17 (HOMO −15.305 → −15.389 eV, G0W0 indirect gap 19.900 → 20.007 eV) and regtest-rpa-realspace-kp 01–03 (RPA correlation energy by −0.39, −0.38 and +2.97 meV, and the reference value M011 of tests 01 and 02).
 
 ## patches/
 The two commits as `git format-patch` files on the current CP2K master 448544f629: `0001` average of V and W around Γ, `0002` Bloch phases of the atoms in the charge neutralisation of χ(q).
