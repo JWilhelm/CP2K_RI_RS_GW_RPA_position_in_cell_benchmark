@@ -1,0 +1,12 @@
+# H2 in a 15 A cubic box, 5x5x5, no RI-RS grid optimisation, 16 MPI x 8 OpenMP. Re Sigma_c(i omega_1) of the HOMO (eV), G0W0 and HF gap (eV)
+# current CP2K master 0fa5e2d5b4 + Sigma_c print (mMs) | both fixes + same print (mPhB)
+# placement  ReSc_master  gap_master hf_master | ReSc_both  gap_both hf_both
+centre       -0.923765  18.174 17.879 | -0.911646  18.208 17.934
+corner       -0.911761  18.209 17.934 | -0.911646  18.208 17.934
+z8.0         -0.909295  18.194 17.887 | -0.911644  18.207 17.934
+z7.2         -0.924057  18.189 17.882 | -0.911644  18.208 17.934
+z7.0         -0.909291  18.166 17.888 | -0.911644  18.209 17.934
+inside       -0.911758  18.207 17.934 | -0.911644  18.209 17.934
+gridcross    -0.925523  18.209 17.916 | -0.911643  18.207 17.934
+atomcross    -0.910000  18.174 17.897 | -0.911646  18.213 17.934
+# spread (max - min): Re Sigma_c 16.2 meV -> 0.003 meV; HF gap 55 meV -> 0 meV; G0W0 gap 43 meV -> 6 meV (rest = analytic continuation)

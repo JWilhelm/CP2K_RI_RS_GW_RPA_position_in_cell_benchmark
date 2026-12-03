@@ -1,0 +1,197 @@
+From f9be9aba57e3b49436b0f9558a702d6385805573 Mon Sep 17 00:00:00 2001
+From: Jan Wilhelm <wilhelmjan@web.de>
+Date: Thu, 3 Dec 2026 04:03:43 +0100
+Subject: [PATCH 2/2] =?UTF-8?q?RI-RS=20GW=20and=20RPA:=20Bloch=20phases=20?=
+ =?UTF-8?q?of=20the=20atoms=20in=20the=20charge=20neutralisation=20of=20?=
+ =?UTF-8?q?=CF=87(q)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The vectors that charge-neutralise χ(q) are multiplied by the Bloch phase exp(2πi q·τ_A) of the atom A of each RI function (τ_A = fractional atom coordinate folded into the cell), which was taken as 1 before. This removes the 15 meV jump of Σ_c of H₂ when its two atoms fold to different sides of the cell; the q = 0 terms are unchanged.
+---
+ src/gw_ri_rs_small_cell_full_kp_lattice.F     | 50 +++++++++++++++++++
+ src/gw_ri_rs_small_cell_full_kp_utils.F       | 20 +++++---
+ .../regtest-gw-realspace-kp/TEST_FILES.toml   |  4 +-
+ .../regtest-rpa-realspace-kp/TEST_FILES.toml  | 10 ++--
+ 4 files changed, 69 insertions(+), 15 deletions(-)
+
+diff --git a/src/gw_ri_rs_small_cell_full_kp_lattice.F b/src/gw_ri_rs_small_cell_full_kp_lattice.F
+index 19420d86c2..d97e0930ec 100644
+--- a/src/gw_ri_rs_small_cell_full_kp_lattice.F
++++ b/src/gw_ri_rs_small_cell_full_kp_lattice.F
+@@ -12,6 +12,9 @@
+ ! **************************************************************************************************
+ MODULE gw_ri_rs_small_cell_full_kp_lattice
+    USE basis_set_types,                 ONLY: gto_basis_set_type
++   USE cell_types,                      ONLY: cell_type,&
++                                              pbc,&
++                                              real_to_scaled
+    USE cp_blacs_env,                    ONLY: cp_blacs_env_type
+    USE cp_cfm_types,                    ONLY: cp_cfm_get_info,&
+                                               cp_cfm_type
+@@ -82,6 +85,7 @@ MODULE gw_ri_rs_small_cell_full_kp_lattice
+              owned_mo_coefficients, &
+              real_bytes, &
+              ri_2c_lattice_to_kp, &
++             ri_function_bloch_phases, &
+              ri_metric_head_zero
+ 
+    ! Bytes per stored real and complex number.
+@@ -709,6 +713,52 @@ CONTAINS
+ 
+    END SUBROUTINE gamma_auxiliary_charges
+ 
++! **************************************************************************************************
++!> \brief Bloch phases exp(i q.τ_A(P)) of the atom A(P) of every RI function P at the given q points.
++!> τ_A is the atom position folded into the cell as in the neighbour lists, so that a coefficient vector c_P
++!> multiplied by the phase describes the function Σ_P c_P Σ_R exp(i q.(R + τ_A(P))) φ_P(r - R - τ_A(P)), which does
++!> not change when an atom is moved by a lattice vector, in the convention I_PQ(q) = Σ_R exp(i q.R) I_PQ(R) of
++!> ri_2c_lattice_to_kp.
++!> \param qs_env ...
++!> \param bs_env RI functions per atom: those of AUTO_RI if enabled, of the RI basis otherwise
++!> \param qpoints q in reciprocal fractional coordinates, indexed (direction, q)
++!> \param bloch_phases exp(i q.τ_A(P)), indexed (P, q)
++! **************************************************************************************************
++   SUBROUTINE ri_function_bloch_phases(qs_env, bs_env, qpoints, bloch_phases)
++      TYPE(qs_environment_type), POINTER                 :: qs_env
++      TYPE(post_scf_bandstructure_type), POINTER         :: bs_env
++      REAL(KIND=dp), INTENT(IN)                          :: qpoints(:, :)
++      COMPLEX(KIND=dp), ALLOCATABLE, INTENT(OUT)         :: bloch_phases(:, :)
++
++      INTEGER                                            :: i_RI, iatom, iq
++      INTEGER, ALLOCATABLE                               :: sizes(:)
++      REAL(KIND=dp)                                      :: fractional(3)
++      TYPE(cell_type), POINTER                           :: cell
++      TYPE(particle_type), POINTER                       :: particles(:)
++      TYPE(qs_kind_type), POINTER                        :: qs_kinds(:)
++
++      CALL get_qs_env(qs_env, cell=cell, particle_set=particles, qs_kind_set=qs_kinds)
++      ALLOCATE (sizes(bs_env%n_atom))
++      IF (bs_env%auto_ri%enabled) THEN
++         sizes(:) = bs_env%auto_ri%sizes_opt_RI
++      ELSE
++         CALL get_particle_set(particles, qs_kinds, nsgf=sizes, basis=bs_env%basis_set_RI)
++      END IF
++      CPASSERT(SUM(sizes) == bs_env%n_RI)
++      ALLOCATE (bloch_phases(bs_env%n_RI, SIZE(qpoints, 2)))
++      i_RI = 0
++      DO iatom = 1, bs_env%n_atom
++         CALL real_to_scaled(fractional, pbc(particles(iatom)%r, cell), cell)
++         DO iq = 1, SIZE(qpoints, 2)
++            bloch_phases(i_RI + 1:i_RI + sizes(iatom), iq) = &
++               EXP(CMPLX(0.0_dp, twopi*DOT_PRODUCT(qpoints(:, iq), fractional), dp))
++         END DO
++         i_RI = i_RI + sizes(iatom)
++      END DO
++      DEALLOCATE (sizes)
++
++   END SUBROUTINE ri_function_bloch_phases
++
+ ! **************************************************************************************************
+ !> \brief Return the contiguous part of 1..n owned by one rank of a block distribution.
+ !> \param n Number of distributed items (grid rows or unordered grid pairs).
+diff --git a/src/gw_ri_rs_small_cell_full_kp_utils.F b/src/gw_ri_rs_small_cell_full_kp_utils.F
+index f638259774..d08805ee0e 100644
+--- a/src/gw_ri_rs_small_cell_full_kp_utils.F
++++ b/src/gw_ri_rs_small_cell_full_kp_utils.F
+@@ -42,7 +42,7 @@ MODULE gw_ri_rs_small_cell_full_kp_utils
+         complex_bytes, gamma_auxiliary_charges, grid_pair_gemm_panel, grid_pair_indices, &
+         grid_pair_panel_cols, grid_pair_shift, grid_pair_stencil_denominator, &
+         grid_pair_stencil_weight, image_weight, owned_mo_coefficients, real_bytes, &
+-        ri_2c_lattice_to_kp, ri_metric_head_zero
++        ri_2c_lattice_to_kp, ri_function_bloch_phases, ri_metric_head_zero
+    USE gw_ri_rs_small_cell_full_kp_q0_corr, ONLY: add_gamma_corr_pairs,&
+                                                   q_mesh_and_gamma_shell_average,&
+                                                   singular_head_cell_factors
+@@ -1179,10 +1179,11 @@ CONTAINS
+ 
+       CHARACTER(LEN=*), PARAMETER :: routineN = 'compute_metric_coulomb_factor'
+ 
+-      COMPLEX(KIND=dp), ALLOCATABLE :: charge(:), charge_hat(:), M_inv(:, :), M_ref(:, :, :), &
+-         M_zero(:, :), U_Pp(:, :), V_ref(:, :, :), V_sqrt(:, :), X0(:, :), X_coef(:, :)
+-      INTEGER                                            :: first_local, handle, i_batch_q, ikp, &
+-                                                            ilocal, n_batch_local, n_q_batch, &
++      COMPLEX(KIND=dp), ALLOCATABLE :: bloch_phases(:, :), charge(:), charge_hat(:), M_inv(:, :), &
++         M_ref(:, :, :), M_zero(:, :), U_Pp(:, :), V_ref(:, :, :), V_sqrt(:, :), X0(:, :), &
++         X_coef(:, :)
++      INTEGER                                            :: first_local, handle, i_batch_q, i_w, &
++                                                            ikp, ilocal, n_batch_local, n_q_batch, &
+                                                             n_ref, n_RI, nkp, nkp_local, &
+                                                             nkp_local_max
+       INTEGER, ALLOCATABLE                               :: metric_cells(:, :), q_slot_batch(:)
+@@ -1204,6 +1205,7 @@ CONTAINS
+          ilocal = gwkp_env%q_slot(ikp)
+          IF (ilocal > 0) local_q(:, ilocal) = bs_env%kpoints_chi_eps_W%xkp(:, ikp)
+       END DO
++      CALL ri_function_bloch_phases(qs_env, bs_env, local_q, bloch_phases)
+       ! Filled with zeros, so that the free memory read below already excludes K(q).
+       ALLOCATE (gwkp_env%metric_coulomb_factor(n_RI, n_RI, nkp_local), SOURCE=z_zero)
+       ALLOCATE (M_inv(n_RI, n_RI), V_sqrt(n_RI, n_RI))
+@@ -1270,8 +1272,10 @@ CONTAINS
+                M_inv(:, :) = M_ref(:, :, i_batch_q)
+                V_sqrt(:, :) = V_ref(:, :, i_batch_q)
+             END IF
+-            gwkp_env%leak_e(:, ilocal) = MATMUL(M_inv, charge_hat)
+-            gwkp_env%leak_x(:, :, ilocal) = MATMUL(M_inv, X_coef)
++            gwkp_env%leak_e(:, ilocal) = MATMUL(M_inv, bloch_phases(:, ilocal)*charge_hat)
++            DO i_w = 1, SIZE(X_coef, 2)
++               gwkp_env%leak_x(:, i_w, ilocal) = MATMUL(M_inv, bloch_phases(:, ilocal)*X_coef(:, i_w))
++            END DO
+             CALL local_complex_power(M_inv, -1.0_dp, 0.0_dp, relative_eps=bs_env%regularization_RI)
+             CALL local_complex_power(V_sqrt, 0.5_dp, 0.0_dp)
+             gwkp_env%metric_coulomb_factor(:, :, ilocal) = MATMUL(M_inv, V_sqrt)
+@@ -1280,7 +1284,7 @@ CONTAINS
+       END DO
+       CALL cp_fm_release(fm_metric)
+       DEALLOCATE (metric_cells, q_slot_batch)
+-      DEALLOCATE (M_inv, V_sqrt, charge_hat, X_coef)
++      DEALLOCATE (M_inv, V_sqrt, charge_hat, X_coef, bloch_phases)
+       IF (ALLOCATED(U_Pp)) DEALLOCATE (U_Pp)
+ 
+       CALL timestop(handle)
+diff --git a/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml b/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
+index d4486600d0..c08862f266 100644
+--- a/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
++++ b/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
+@@ -42,7 +42,7 @@
+ ]
+ # All-electron GAPW with a tabulated RI-RS grid (no grid optimisation), analytic d_lP, and an AO set with l_min = 1.
+ "17_RIRS_G0W0_PBE_periodic_H2_all_electron.inp" = [
+-  {matcher = "E_RIRS_HOMO", tol = 1e-4, ref = -15.305},
+-  {matcher = "E_G0W0_indirect_gap", tol = 1e-4, ref = 19.900}
++  {matcher = "E_RIRS_HOMO", tol = 1e-4, ref = -15.389},
++  {matcher = "E_G0W0_indirect_gap", tol = 1e-4, ref = 20.007}
+ ]
+ #EOF
+diff --git a/tests/QS/regtest-rpa-realspace-kp/TEST_FILES.toml b/tests/QS/regtest-rpa-realspace-kp/TEST_FILES.toml
+index ec0a68fc85..ccf233d0b4 100644
+--- a/tests/QS/regtest-rpa-realspace-kp/TEST_FILES.toml
++++ b/tests/QS/regtest-rpa-realspace-kp/TEST_FILES.toml
+@@ -2,18 +2,18 @@
+ # E^EXX on even meshes needs at least 4 k points per direction.
+ "01_RIRS_RPA_PBE_periodic_H2.inp"              = [
+   {matcher = "E_RIRS_RPA_EXX", tol = 1e-5, ref = -0.8356601600},
+-  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0472808981},
+-  {matcher = "M011", tol = 1e-5, ref = -0.940332242923778}
++  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0472953577},
++  {matcher = "M011", tol = 1e-5, ref = -0.940346770076167}
+ ]
+ "02_RIRS_RPA_PBE_periodic_H2_odd_k.inp"        = [
+   {matcher = "E_RIRS_RPA_EXX", tol = 1e-5, ref = -0.8346877530},
+-  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0471349247},
+-  {matcher = "M011", tol = 1e-5, ref = -0.939216432669544}
++  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0471488379},
++  {matcher = "M011", tol = 1e-5, ref = -0.939231382490809}
+ ]
+ # All-electron GAPW with a tabulated RI-RS grid, analytic d_lP, and an AO set with l_min = 1.
+ "03_RIRS_RPA_PBE_periodic_H2_all_electron.inp" = [
+   {matcher = "E_RIRS_RPA_EXX", tol = 1e-5, ref = -0.6503690208},
+-  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0662313417}
++  {matcher = "E_RIRS_RPA_correlation", tol = 1e-5, ref = -0.0661220195}
+ ]
+ # AUTO_RI with a requested RI size that cuts the threefold degenerate p multiplet of He on a
+ # cubic site: the whole multiplet is kept (4 instead of 3 RI functions), which changes E_c.
+-- 
+2.43.0
+

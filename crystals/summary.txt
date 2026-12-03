@@ -1,0 +1,26 @@
+Crystals of the periodic RI-RS G0W0 benchmark (github.com/JWilhelm, inputs unchanged: PBE, GTH, AUTO_RI, RI-RS grid optimisation
+defaults, 12x12x12 bulk, 16x16x1 monolayers), recomputed with three CP2K builds; only the binary differs. 16 MPI x 8 OpenMP per node.
+  M   = the current CP2K master 0fa5e2d5b4
+  V2  = M + list of cells for the RI-RS three-centre integrals (cp2k/cp2k#6750)
+  V2P = V2 + shell average of V(q), W(q) around Gamma without the phase exp(i q.(r_l - r_l'))
+  M2  = second run of M (aug-SZV-MOLOPT-GTH-tier-2 only), run-to-run noise
+Gap: bulk = G0W0 indirect gap without SOC; monolayer = G0W0+SOC direct gap at K. Per-case values: per_crystal_table.txt, results.json.
+
+Even meshes
+  aug-SZV-MOLOPT-GTH-tier-2: 14 crystals (MoS2, MoSe2, WS2, WSe2 monolayers; AlN, h-BN, C, CdS wurtzite, GaAs, LiF, MgO, NaCl, Si, SiC)
+  aug-TZVP-MOLOPT-GTH-tier-2: 10 crystals (4 monolayers; AlN, GaAs, LiF, MgO, NaCl, Si)
+  All 24: M = M2 = V2 = V2P to 1 meV in the gap and in the VBM. Sigma_x identical to <= 0.5 meV.
+  TiO2 anatase aug-TZVP-MOLOPT-GTH-tier-2 (12x12x12), M and V2 only: 3.743 eV indirect (3.898 eV direct) both.
+
+Odd and even meshes, aug-SZV-MOLOPT-GTH-tier-2, gap (eV) M / V2P, VBM shift V2P - M:
+  Si    k7 1.106/1.105 (VBM -3 meV)  k8 1.092/1.092    k9 1.108/1.108 (-1)    k10 1.102/1.102    k12 1.106/1.106
+  MgO   k7 7.631/7.642 (VBM -16)     k8 7.631/7.631    k9 7.640/7.645 (-8)    k10 7.642/7.642    k12 7.646/7.646
+  LiF   k7 14.274/14.285 (VBM -16)   k8 14.287/14.287  k9 14.287/14.293 (-9)  k10 14.295/14.295  k12 14.297/14.297
+  GaAs  k7 1.068/1.072 (VBM -5)      k8 1.116/1.116    k9 1.148/1.149 (-2)    k10 1.125/1.125    k12 1.129/1.129
+  MoS2 monolayer k14 2.361/2.361  k15 2.363/2.364 (-1)  k16 2.362/2.362
+  WSe2 monolayer k14 1.928/1.928  k15 1.936/1.937 (-1)  k16 1.930/1.930
+Even meshes: M = V2P exactly. Odd meshes: the shell average fix raises the MgO and LiF gaps by 11 meV (k7) and 5-6 meV (k9),
+toward the even-mesh values; GaAs k7 +4 meV; Si and monolayers <= 1 meV. V2 = M on the five odd cases that change (MgO k7 7.631,
+k9 7.640; LiF k7 14.274, k9 14.287; GaAs k7 1.068 eV), so the change comes from the shell average, not from the cell list.
+GaAs has its direct gap at Gamma, which odd meshes contain and even (shifted) meshes do not; it differs by tens of meV between odd
+and even meshes with both builds.

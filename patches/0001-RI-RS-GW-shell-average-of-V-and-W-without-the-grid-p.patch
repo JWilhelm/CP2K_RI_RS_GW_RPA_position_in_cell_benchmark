@@ -1,0 +1,127 @@
+From 5b4dc81708737d454acdf6ddffe1c48f2d4b320e Mon Sep 17 00:00:00 2001
+From: Jan Wilhelm <wilhelmjan@web.de>
+Date: Wed, 2 Dec 2026 22:45:22 +0100
+Subject: [PATCH 1/2] =?UTF-8?q?RI-RS=20GW:=20=CE=93=20shell=20average=20of?=
+ =?UTF-8?q?=20V=20and=20W=20without=20the=20grid-point=20phase?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+On odd (Γ-centred) k meshes the shell average around Γ that replaces V_ll'(q = 0) ran over values carrying the phase exp(i q·(r_l − r_l')) of the RI-RS grid points r_l, r_l' folded into the cell, so Σx(HOMO) of H₂ (15 Å box, 5x5x5) depended on the position of the molecule in the cell by 55 meV. The average now runs over exp(−i q·(r_l − r_l')) V_ll'(q), which is smooth in q, and W_ll'(q) is averaged the same way: the 55 meV dependence is gone, even (shifted) k meshes are unchanged and six odd-mesh reference values of regtest-gw-realspace-kp are updated.
+---
+ src/gw_ri_rs_small_cell_full_kp_q0_corr.F     | 33 ++++++++++++-------
+ src/gw_ri_rs_small_cell_full_kp_utils.F       |  6 ++--
+ .../regtest-gw-realspace-kp/TEST_FILES.toml   | 12 +++----
+ 3 files changed, 31 insertions(+), 20 deletions(-)
+
+diff --git a/src/gw_ri_rs_small_cell_full_kp_q0_corr.F b/src/gw_ri_rs_small_cell_full_kp_q0_corr.F
+index 088feecd2f..616532c2d9 100644
+--- a/src/gw_ri_rs_small_cell_full_kp_q0_corr.F
++++ b/src/gw_ri_rs_small_cell_full_kp_q0_corr.F
+@@ -464,16 +464,22 @@ CONTAINS
+ !> \param shell_weights weights w_q of the shells around Γ, 0 elsewhere and on shifted meshes
+ !> \param values_q values on the χ/W mesh, last index q; the value at q = 0 is replaced by the
+ !>        weighted shell average
+-!> \param q_order native q index of each column of values_q, if stored in a different order
++!> \param q_order native q index of each column of values_q
++!> \param pair_displacement r_l - r_l' of each row of values_q; the rows carry the phase
++!>        exp(i q·(r_l - r_l')) of the grid points folded into the cell, so the average runs over
++!>        exp(-i q·(r_l - r_l')) values_q, which is smooth in q
+ ! **************************************************************************************************
+-   SUBROUTINE q_mesh_and_gamma_shell_average(bs_env, q_mesh, shell_weights, values_q, q_order)
++   SUBROUTINE q_mesh_and_gamma_shell_average(bs_env, q_mesh, shell_weights, values_q, q_order, &
++                                             pair_displacement)
+       TYPE(post_scf_bandstructure_type), POINTER         :: bs_env
+       REAL(KIND=dp), ALLOCATABLE, INTENT(OUT), OPTIONAL  :: q_mesh(:, :), shell_weights(:)
+       COMPLEX(KIND=dp), INTENT(INOUT), OPTIONAL          :: values_q(:, :, :)
+       INTEGER, INTENT(IN), OPTIONAL                      :: q_order(:)
++      REAL(KIND=dp), INTENT(IN), OPTIONAL                :: pair_displacement(:, :)
+ 
+-      INTEGER                                            :: i, i_q0, iq, m1, m2, m3, m_max(3), &
+-                                                            n_dim, nk
++      INTEGER                                            :: col, i, i_pair, i_q0, iq, m1, m2, m3, &
++                                                            m_max(3), n_dim, nk
++      INTEGER, ALLOCATABLE                               :: shell_columns(:)
+       LOGICAL, ALLOCATABLE                               :: in_shells(:), neighbour(:)
+       REAL(KIND=dp) :: area, basis(3, 3), bmat(3, 3), cell_volume, d(3), dyad_gamma(6), &
+          gram(6, 6), gram_inverse(6, 6), mesh_vectors(3, 3), normal(3), projector(3, 3), r2, &
+@@ -556,14 +562,17 @@ CONTAINS
+                 ALL(in_shells .EQV. neighbour)) EXIT
+          END DO
+          IF (PRESENT(values_q)) THEN
+-            IF (PRESENT(q_order)) THEN
+-               CPASSERT(SIZE(q_order) == nk)
+-               i_q0 = FINDLOC(q_order, i_q0, DIM=1)
+-               CPASSERT(i_q0 > 0)
+-               values_q(:, 1, i_q0) = MATMUL(values_q(:, 1, :), weights(q_order))
+-            ELSE
+-               values_q(:, 1, i_q0) = MATMUL(values_q(:, 1, :), weights)
+-            END IF
++            CPASSERT(PRESENT(q_order) .AND. PRESENT(pair_displacement))
++            CPASSERT(SIZE(q_order) == nk)
++            i_q0 = FINDLOC(q_order, i_q0, DIM=1)
++            CPASSERT(i_q0 > 0)
++            ALLOCATE (shell_columns(COUNT(weights(q_order) /= 0.0_dp)))
++            shell_columns(:) = PACK([(col, col=1, nk)], weights(q_order) /= 0.0_dp)
++            DO i_pair = 1, SIZE(values_q, 1)
++               values_q(i_pair, 1, i_q0) = SUM(weights(q_order(shell_columns))*values_q(i_pair, 1, shell_columns)* &
++                                               EXP(CMPLX(0.0_dp, -MATMUL(pair_displacement(:, i_pair), &
++                                                                         q(:, q_order(shell_columns))), KIND=dp)))
++            END DO
+          END IF
+       END IF
+       IF (PRESENT(q_mesh)) CALL MOVE_ALLOC(q, q_mesh)
+diff --git a/src/gw_ri_rs_small_cell_full_kp_utils.F b/src/gw_ri_rs_small_cell_full_kp_utils.F
+index 7548525bec..f638259774 100644
+--- a/src/gw_ri_rs_small_cell_full_kp_utils.F
++++ b/src/gw_ri_rs_small_cell_full_kp_utils.F
+@@ -1427,7 +1427,8 @@ CONTAINS
+          ALLOCATE (Sigma_grid_R, MOLD=V_grid_R)
+          CALL project_auxiliary_q_to_fft_pairs(n_grid, bs_env%n_RI, gwkp_env%Z_lP_q, coulomb_q, 1, bs_env%para_env, &
+                                                fft_stencil_work, G_grid_k)
+-         CALL q_mesh_and_gamma_shell_average(bs_env, values_q=G_grid_k, q_order=fft_stencil_work%input_to_native)
++         CALL q_mesh_and_gamma_shell_average(bs_env, values_q=G_grid_k, q_order=fft_stencil_work%input_to_native, &
++                                             pair_displacement=fft_stencil_work%displacement)
+          CALL k_to_grid_pairs(G_grid_k, fft_stencil_work, values_R=V_grid_R)
+          CALL add_gamma_corr_pairs(bs_env, full_cells, head_cell_factor, &
+                                    gwkp_env%Z_lP_zero(:, 1, 1), fft_stencil_work%first_pair, V_grid_R)
+@@ -1674,7 +1675,8 @@ CONTAINS
+             i_time_local = (i_t - gwkp_env%my_group - 1)/gwkp_env%ngroups + 1
+             CALL project_auxiliary_q_to_fft_pairs(n_grid, bs_env%n_RI, gwkp_env%Z_lP_q, gwkp_env%W_PQ_tau, i_time_local, &
+                                                   gwkp_env%group_env, fft_stencil_work, G_grid_k)
+-            CALL q_mesh_and_gamma_shell_average(bs_env, values_q=G_grid_k, q_order=fft_stencil_work%input_to_native)
++            CALL q_mesh_and_gamma_shell_average(bs_env, values_q=G_grid_k, q_order=fft_stencil_work%input_to_native, &
++                                                pair_displacement=fft_stencil_work%displacement)
+             CALL k_to_grid_pairs(G_grid_k, fft_stencil_work, values_R=W_grid_R)
+             CALL add_gamma_corr_pairs(bs_env, full_cells, gwkp_env%gamma_correction%head_cell_tau(:, i_t), &
+                                       gwkp_env%Z_lP_zero(:, 1, 1), fft_stencil_work%first_pair, W_grid_R, &
+diff --git a/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml b/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
+index 5c7a7d59e6..d4486600d0 100644
+--- a/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
++++ b/tests/QS/regtest-gw-realspace-kp/TEST_FILES.toml
+@@ -13,16 +13,16 @@
+ ]
+ # Odd (Gamma-centred) k mesh: Gamma is a mesh point of the Gamma correction.
+ "11_RIRS_G0W0_PBE_periodic_H2_odd_k.inp"        = [
+-  {matcher = "E_RIRS_HOMO", tol = 1e-4, ref = -9.883},
+-  {matcher = "E_RIRS_LUMO", tol = 1e-4, ref = 24.121},
+-  {matcher = "E_G0W0_indirect_gap", tol = 1e-4, ref = 34.003},
+-  {matcher = "E_G0W0_direct_gap", tol = 1e-4, ref = 34.003}
++  {matcher = "E_RIRS_HOMO", tol = 1e-4, ref = -10.223},
++  {matcher = "E_RIRS_LUMO", tol = 1e-4, ref = 24.107},
++  {matcher = "E_G0W0_indirect_gap", tol = 1e-4, ref = 34.330},
++  {matcher = "E_G0W0_direct_gap", tol = 1e-4, ref = 34.330}
+ ]
+ # Odd 2D k mesh: Gamma is a mesh point of the 2D Gamma correction.
+ "12_RIRS_G0W0_PBE_2D_AUTO_RI_H2_odd_k.inp"      = [
+   {matcher = "Auto_RI_Size", tol = 1e-12, ref = 2},
+-  {matcher = "E_G0W0_indirect_gap", tol = 1e-3, ref = 23.391},
+-  {matcher = "E_G0W0_direct_gap", tol = 1e-3, ref = 24.993}
++  {matcher = "E_G0W0_indirect_gap", tol = 1e-3, ref = 23.328},
++  {matcher = "E_G0W0_direct_gap", tol = 1e-3, ref = 24.923}
+ ]
+ # Fast 2D Ewald smoke tests with GAPW and GPW.
+ "13_RIRS_G0W0_PBE_2D_AUTO_RI_H2_GAPW.inp"       = [
+-- 
+2.43.0
+
